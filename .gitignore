@@ -1,0 +1,28 @@
+# Environnement Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Variables d'environnement locales
+.env
+
+# Données locales & cache audio
+data/*.db
+data/*.db-*
+data/clips/*
+data/tmp/*
+!data/clips/.gitkeep
+!data/tmp/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
