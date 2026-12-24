@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: #09090f;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(99, 102, 241, 0.16), transparent),
+      radial-gradient(ellipse 60% 40% at 85% 100%, rgba(168, 85, 247, 0.12), transparent);
+    background-attachment: fixed;
+  }
+}
+
+@keyframes eq-bounce {
+  0%, 100% {
+    transform: scaleY(0.22);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes reveal-in {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pulse-soft {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+.animate-eq-bar {
+  transform-origin: bottom;
+  animation: eq-bounce 1s ease-in-out infinite;
+}
+
+.animate-eq-paused {
+  animation-play-state: paused;
+}
+
+.animate-reveal-in {
+  animation: reveal-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 2.8s ease-in-out infinite;
+}
+
+/* Range inputs styling */
+input[type='range'].blindbox-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].blindbox-range::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+input[type='range'].blindbox-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 1.05rem;
+  width: 1.05rem;
+  border-radius: 9999px;
+  background: #818cf8;
+  border: 2px solid #ffffff;
+  margin-top: -0.34rem;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
+  transition: transform 0.15s ease;
+}
+
+input[type='range'].blindbox-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type='range'].blindbox-range::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+input[type='range'].blindbox-range::-moz-range-thumb {
+  height: 1.05rem;
+  width: 1.05rem;
+  border-radius: 9999px;
+  background: #818cf8;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
+}
