@@ -1,11 +1,21 @@
 import type { AnalyzedSegmentType, BlindTestItem, DifficultyTier } from '../types/catalog';
-import type { AudioPreference, GameConfig } from '../types/game';
+import type { AudioPreference, DecadeBucket, GameConfig } from '../types/game';
 
 const LOCAL_AUDIO_EXTENSIONS = ['mp3', 'opus', 'ogg', 'm4a', 'wav', 'webm'];
 
 export function getBasenameLower(pathOrName: string): string {
   const parts = pathOrName.replace(/\\/g, '/').split('/');
   return (parts[parts.length - 1] ?? '').trim().toLowerCase();
+}
+
+export function getDecadeBucket(releaseYear: number | null): DecadeBucket | null {
+  if (releaseYear === null || !Number.isFinite(releaseYear)) return null;
+  if (releaseYear < 1980) return 'pre1980';
+  if (releaseYear < 1990) return '1980s';
+  if (releaseYear < 2000) return '1990s';
+  if (releaseYear < 2010) return '2000s';
+  if (releaseYear < 2020) return '2010s';
+  return '2020s';
 }
 
 export function matchLocalClipKey(
@@ -40,19 +50,6 @@ export function matchLocalClipKey(
   return null;
 }
 
-export function isItemPlayable(
-  item: BlindTestItem,
-  audioPreference: AudioPreference,
-  localClipKeys: Set<string>,
-): boolean {
-  const hasLocal = matchLocalClipKey(item, localClipKeys) !== null;
-  const hasYoutube = Boolean(item.youtubeId && item.youtubeId.trim().length > 0);
-
-  if (audioPreference === 'local-only') return hasLocal;
-  if (audioPreference === 'youtube-only') return hasYoutube;
-  return hasLocal || hasYoutube;
-}
-
 export function resolveLocalPlaybackRange(
   item: BlindTestItem,
   matchedLocalKey: string,
@@ -75,20 +72,43 @@ export function isSpoilerFree(item: BlindTestItem): boolean {
   return item.spoilerPenalty === 0;
 }
 
-function matchesSegmentAndSpoiler(
+function matchesSegmentSpoilerAndDecade(
   item: BlindTestItem,
   selectedSegmentTypes?: AnalyzedSegmentType[],
   avoidSpoilers?: boolean,
+  selectedDecades?: DecadeBucket[],
 ): boolean {
   if (selectedSegmentTypes && selectedSegmentTypes.length > 0) {
-    if (!item.segmentType || !selectedSegmentTypes.includes(item.segmentType as AnalyzedSegmentType)) {
+    if (
+      !item.segmentType ||
+      !selectedSegmentTypes.includes(item.segmentType as AnalyzedSegmentType)
+    ) {
       return false;
     }
   }
   if (avoidSpoilers && !isSpoilerFree(item)) {
     return false;
   }
+  if (selectedDecades && selectedDecades.length > 0) {
+    const bucket = getDecadeBucket(item.releaseYear);
+    if (!bucket || !selectedDecades.includes(bucket)) {
+      return false;
+    }
+  }
   return true;
+}
+
+export function isItemPlayable(
+  item: BlindTestItem,
+  audioPreference: AudioPreference,
+  localClipKeys: Set<string>,
+): boolean {
+  const hasLocal = matchLocalClipKey(item, localClipKeys) !== null;
+  const hasYoutube = Boolean(item.youtubeId && item.youtubeId.trim().length > 0);
+
+  if (audioPreference === 'local-only') return hasLocal;
+  if (audioPreference === 'youtube-only') return hasYoutube;
+  return hasLocal || hasYoutube;
 }
 
 export function filterItems(
@@ -99,6 +119,7 @@ export function filterItems(
   > & {
     selectedSegmentTypes?: AnalyzedSegmentType[];
     avoidSpoilers?: boolean;
+    selectedDecades?: DecadeBucket[];
   },
   localClipKeys: Set<string>,
 ): BlindTestItem[] {
@@ -113,7 +134,12 @@ export function filterItems(
     (item) =>
       categorySet.has(item.categorySlug) &&
       difficultySet.has(item.difficulty) &&
-      matchesSegmentAndSpoiler(item, config.selectedSegmentTypes, config.avoidSpoilers) &&
+      matchesSegmentSpoilerAndDecade(
+        item,
+        config.selectedSegmentTypes,
+        config.avoidSpoilers,
+        config.selectedDecades,
+      ) &&
       isItemPlayable(item, config.audioPreference, localClipKeys),
   );
 }
@@ -124,10 +150,20 @@ export function countItemsByCategory(
   localClipKeys: Set<string>,
   selectedSegmentTypes?: AnalyzedSegmentType[],
   avoidSpoilers?: boolean,
+  selectedDecades?: DecadeBucket[],
 ): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const item of items) {
-    if (!matchesSegmentAndSpoiler(item, selectedSegmentTypes, avoidSpoilers)) continue;
+    if (
+      !matchesSegmentSpoilerAndDecade(
+        item,
+        selectedSegmentTypes,
+        avoidSpoilers,
+        selectedDecades,
+      )
+    ) {
+      continue;
+    }
     if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
     counts[item.categorySlug] = (counts[item.categorySlug] ?? 0) + 1;
   }
@@ -141,6 +177,7 @@ export function countItemsByDifficulty(
   localClipKeys: Set<string>,
   selectedSegmentTypes?: AnalyzedSegmentType[],
   avoidSpoilers?: boolean,
+  selectedDecades?: DecadeBucket[],
 ): Record<DifficultyTier, number> {
   const counts: Record<DifficultyTier, number> = {
     easy: 0,
@@ -151,7 +188,16 @@ export function countItemsByDifficulty(
   const categorySet = new Set(selectedCategories);
   for (const item of items) {
     if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
-    if (!matchesSegmentAndSpoiler(item, selectedSegmentTypes, avoidSpoilers)) continue;
+    if (
+      !matchesSegmentSpoilerAndDecade(
+        item,
+        selectedSegmentTypes,
+        avoidSpoilers,
+        selectedDecades,
+      )
+    ) {
+      continue;
+    }
     if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
     counts[item.difficulty] = (counts[item.difficulty] ?? 0) + 1;
   }
@@ -165,6 +211,7 @@ export function countItemsBySegmentType(
   audioPreference: AudioPreference,
   avoidSpoilers: boolean,
   localClipKeys: Set<string>,
+  selectedDecades?: DecadeBucket[],
 ): Record<AnalyzedSegmentType, number> {
   const counts: Record<AnalyzedSegmentType, number> = {
     iconic_easy: 0,
@@ -176,7 +223,9 @@ export function countItemsBySegmentType(
   for (const item of items) {
     if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
     if (difficultySet.size > 0 && !difficultySet.has(item.difficulty)) continue;
-    if (avoidSpoilers && !isSpoilerFree(item)) continue;
+    if (!matchesSegmentSpoilerAndDecade(item, undefined, avoidSpoilers, selectedDecades)) {
+      continue;
+    }
     if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
     if (
       item.segmentType === 'iconic_easy' ||
@@ -189,6 +238,40 @@ export function countItemsBySegmentType(
   return counts;
 }
 
+export function countItemsByDecade(
+  items: BlindTestItem[],
+  selectedCategories: string[],
+  selectedDifficulties: DifficultyTier[],
+  selectedSegmentTypes: AnalyzedSegmentType[],
+  avoidSpoilers: boolean,
+  audioPreference: AudioPreference,
+  localClipKeys: Set<string>,
+): Record<DecadeBucket, number> {
+  const counts: Record<DecadeBucket, number> = {
+    pre1980: 0,
+    '1980s': 0,
+    '1990s': 0,
+    '2000s': 0,
+    '2010s': 0,
+    '2020s': 0,
+  };
+  const categorySet = new Set(selectedCategories);
+  const difficultySet = new Set(selectedDifficulties);
+  for (const item of items) {
+    if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
+    if (difficultySet.size > 0 && !difficultySet.has(item.difficulty)) continue;
+    if (!matchesSegmentSpoilerAndDecade(item, selectedSegmentTypes, avoidSpoilers)) {
+      continue;
+    }
+    if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
+    const bucket = getDecadeBucket(item.releaseYear);
+    if (bucket) {
+      counts[bucket] += 1;
+    }
+  }
+  return counts;
+}
+
 export function countSpoilerFreeItems(
   items: BlindTestItem[],
   selectedCategories: string[],
@@ -196,6 +279,7 @@ export function countSpoilerFreeItems(
   selectedSegmentTypes: AnalyzedSegmentType[],
   audioPreference: AudioPreference,
   localClipKeys: Set<string>,
+  selectedDecades?: DecadeBucket[],
 ): number {
   const categorySet = new Set(selectedCategories);
   const difficultySet = new Set(selectedDifficulties);
@@ -203,7 +287,16 @@ export function countSpoilerFreeItems(
   for (const item of items) {
     if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
     if (difficultySet.size > 0 && !difficultySet.has(item.difficulty)) continue;
-    if (!matchesSegmentAndSpoiler(item, selectedSegmentTypes, true)) continue;
+    if (
+      !matchesSegmentSpoilerAndDecade(
+        item,
+        selectedSegmentTypes,
+        true,
+        selectedDecades,
+      )
+    ) {
+      continue;
+    }
     if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
     count += 1;
   }
@@ -227,7 +320,7 @@ export function countLocalMatches(
   return count;
 }
 
-function shuffleArray<T>(input: T[], rng: () => number): T[] {
+export function shuffleArray<T>(input: T[], rng: () => number): T[] {
   const arr = [...input];
   for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));

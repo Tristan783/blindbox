@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { AnalyzedSegmentType, DifficultyTier } from '../types/catalog';
+import type { DecadeBucket, DifficultyMode } from '../types/game';
 
 export interface CategoryVisual {
   icon: LucideIcon;
@@ -164,3 +165,34 @@ export function getSegmentTypeVisual(
   }
   return null;
 }
+
+export const DECADE_LABELS: Record<DecadeBucket, string> = {
+  pre1980: '≤ 70s',
+  '1980s': '80s',
+  '1990s': '90s',
+  '2000s': '2000s',
+  '2010s': '2010s',
+  '2020s': '2020+',
+};
+
+export const DIFFICULTY_MODE_OPTIONS: {
+  value: DifficultyMode;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    value: 'selection',
+    label: 'Sélection libre',
+    hint: 'Mélange aléatoire des paliers cochés.',
+  },
+  {
+    value: 'gradual',
+    label: 'Escalade',
+    hint: 'Monte progressivement du plus facile au plus dur.',
+  },
+  {
+    value: 'adaptive',
+    label: 'Adaptatif (Elo)',
+    hint: 'S’ajuste selon tes Trouvé / Raté.',
+  },
+];

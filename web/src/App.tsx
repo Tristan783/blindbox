@@ -5,16 +5,25 @@ import { LocalClipStore } from './audio/localClipStore';
 import { GameStage } from './components/GameStage';
 import { SetupScreen } from './components/SetupScreen';
 import { SummaryScreen } from './components/SummaryScreen';
+import {
+  clearAdaptiveLocalData,
+  downloadPlayLogsJson,
+  loadPlayLogs,
+} from './engine/adaptive';
 import { useBlindTestSession } from './engine/useBlindTestSession';
 import type { Catalog } from './types/catalog';
 import {
+  ALL_DECADES,
   ALL_DIFFICULTIES,
   ANALYZED_SEGMENT_TYPES,
   DEFAULT_GAME_CONFIG,
+  type DifficultyMode,
   type GameConfig,
+  type PlayLogEntry,
 } from './types/game';
 
 const STORAGE_KEY = 'blindbox:config:v1';
+const VALID_DIFFICULTY_MODES: DifficultyMode[] = ['selection', 'gradual', 'adaptive'];
 
 function loadSavedConfig(catalog: Catalog): GameConfig {
   const availableSlugs = new Set(catalog.items.map((item) => item.categorySlug));
@@ -43,8 +52,14 @@ function loadSavedConfig(catalog: Catalog): GameConfig {
       ? parsed.selectedSegmentTypes.filter((s) => ANALYZED_SEGMENT_TYPES.includes(s))
       : [];
 
-    const avoidSpoilers =
-      typeof parsed.avoidSpoilers === 'boolean' ? parsed.avoidSpoilers : false;
+    const validDecades = Array.isArray(parsed.selectedDecades)
+      ? parsed.selectedDecades.filter((d) => ALL_DECADES.includes(d))
+      : [];
+
+    const difficultyMode =
+      parsed.difficultyMode && VALID_DIFFICULTY_MODES.includes(parsed.difficultyMode)
+        ? parsed.difficultyMode
+        : DEFAULT_GAME_CONFIG.difficultyMode;
 
     return {
       ...DEFAULT_GAME_CONFIG,
@@ -54,7 +69,30 @@ function loadSavedConfig(catalog: Catalog): GameConfig {
       selectedDifficulties:
         validDifficulties.length > 0 ? validDifficulties : [...ALL_DIFFICULTIES],
       selectedSegmentTypes: validSegmentTypes,
-      avoidSpoilers,
+      selectedDecades: validDecades,
+      difficultyMode,
+      avoidSpoilers:
+        typeof parsed.avoidSpoilers === 'boolean' ? parsed.avoidSpoilers : false,
+      hideCategoryDuringPlay:
+        typeof parsed.hideCategoryDuringPlay === 'boolean'
+          ? parsed.hideCategoryDuringPlay
+          : false,
+      hideDifficultyDuringPlay:
+        typeof parsed.hideDifficultyDuringPlay === 'boolean'
+          ? parsed.hideDifficultyDuringPlay
+          : false,
+      progressiveHints:
+        typeof parsed.progressiveHints === 'boolean' ? parsed.progressiveHints : false,
+      keepScreenAwake:
+        typeof parsed.keepScreenAwake === 'boolean' ? parsed.keepScreenAwake : true,
+      enableRevealNotifications:
+        typeof parsed.enableRevealNotifications === 'boolean'
+          ? parsed.enableRevealNotifications
+          : false,
+      speakAnswerOnReveal:
+        typeof parsed.speakAnswerOnReveal === 'boolean'
+          ? parsed.speakAnswerOnReveal
+          : false,
     };
   } catch {
     return {
@@ -71,6 +109,7 @@ export function App() {
   const [localClipKeys, setLocalClipKeys] = useState<Set<string>>(() => new Set());
   const [localFolderName, setLocalFolderName] = useState<string | null>(null);
   const [localTotalFiles, setLocalTotalFiles] = useState(0);
+  const [playLogs, setPlayLogs] = useState<PlayLogEntry[]>(() => loadPlayLogs());
 
   const localClipStoreRef = useRef<LocalClipStore | null>(null);
   if (!localClipStoreRef.current) {
@@ -140,11 +179,22 @@ export function App() {
     setLocalClipKeys(new Set());
   };
 
+  const handleExportPlayLogs = () => {
+    downloadPlayLogsJson(playLogs);
+  };
+
+  const handleClearPlayLogs = () => {
+    clearAdaptiveLocalData();
+    setPlayLogs([]);
+  };
+
   const session = useBlindTestSession(
     catalog?.items ?? [],
+    catalog?.categories ?? [],
     config,
     localClipKeys,
     audioManager,
+    setPlayLogs,
   );
 
   if (loadError) {
@@ -185,6 +235,9 @@ export function App() {
         localTotalFiles={localTotalFiles}
         onLoadLocalFolder={handleLoadLocalFolder}
         onClearLocalFolder={handleClearLocalFolder}
+        playLogCount={playLogs.length}
+        onExportPlayLogs={handleExportPlayLogs}
+        onClearPlayLogs={handleClearPlayLogs}
       />
     );
   }
@@ -195,8 +248,15 @@ export function App() {
         history={session.history}
         skippedCount={session.skippedCount}
         errorCount={session.errorCount}
+        foundCount={session.foundCount}
+        missedCount={session.missedCount}
+        bestStreak={session.bestStreak}
+        playerRating={session.playerRating}
+        difficultyMode={config.difficultyMode}
         fatalError={session.fatalError}
         categories={catalog.categories}
+        playLogCount={playLogs.length}
+        onExportPlayLogs={handleExportPlayLogs}
         onReplay={session.replaySameSettings}
         onReturnToSetup={session.returnToSetup}
       />

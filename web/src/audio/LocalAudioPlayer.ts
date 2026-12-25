@@ -2,6 +2,7 @@ export interface PlayerCallbacks {
   onPlaying: () => void;
   onEnded: () => void;
   onError: (reason: string) => void;
+  onTimeUpdate?: () => void;
 }
 
 export class LocalAudioPlayer {
@@ -31,8 +32,9 @@ export class LocalAudioPlayer {
     });
 
     this.audio.addEventListener('timeupdate', () => {
-      if (!this.isLoaded || this.endLimitSec === null) return;
-      if (this.audio.currentTime >= this.endLimitSec) {
+      if (!this.isLoaded) return;
+      this.callbacks?.onTimeUpdate?.();
+      if (this.endLimitSec !== null && this.audio.currentTime >= this.endLimitSec) {
         this.audio.pause();
         this.callbacks?.onEnded();
       }
