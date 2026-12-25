@@ -6,19 +6,36 @@ import {
   Infinity as InfinityIcon,
   Info,
   Play,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { DIFFICULTY_VISUALS, getCategoryVisual } from '../constants/categories';
+import {
+  DIFFICULTY_VISUALS,
+  SEGMENT_TYPE_VISUALS,
+  getCategoryVisual,
+} from '../constants/categories';
 import {
   countDistinctWorks,
   countItemsByCategory,
   countItemsByDifficulty,
+  countItemsBySegmentType,
   countLocalMatches,
+  countSpoilerFreeItems,
   filterItems,
 } from '../engine/playlist';
-import type { BlindTestItem, CatalogCategory, DifficultyTier } from '../types/catalog';
-import { ALL_DIFFICULTIES, type AudioPreference, type GameConfig } from '../types/game';
+import type {
+  AnalyzedSegmentType,
+  BlindTestItem,
+  CatalogCategory,
+  DifficultyTier,
+} from '../types/catalog';
+import {
+  ALL_DIFFICULTIES,
+  ANALYZED_SEGMENT_TYPES,
+  type AudioPreference,
+  type GameConfig,
+} from '../types/game';
 
 interface SetupScreenProps {
   categories: CatalogCategory[];
@@ -68,10 +85,34 @@ export function SetupScreen({
 }: SetupScreenProps) {
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  const categoryCounts = countItemsByCategory(items, config.audioPreference, localClipKeys);
+  const categoryCounts = countItemsByCategory(
+    items,
+    config.audioPreference,
+    localClipKeys,
+    config.selectedSegmentTypes,
+    config.avoidSpoilers,
+  );
   const difficultyCounts = countItemsByDifficulty(
     items,
     config.selectedCategories,
+    config.audioPreference,
+    localClipKeys,
+    config.selectedSegmentTypes,
+    config.avoidSpoilers,
+  );
+  const segmentTypeCounts = countItemsBySegmentType(
+    items,
+    config.selectedCategories,
+    config.selectedDifficulties,
+    config.audioPreference,
+    config.avoidSpoilers,
+    localClipKeys,
+  );
+  const spoilerFreeCount = countSpoilerFreeItems(
+    items,
+    config.selectedCategories,
+    config.selectedDifficulties,
+    config.selectedSegmentTypes,
     config.audioPreference,
     localClipKeys,
   );
@@ -105,6 +146,14 @@ export function SetupScreen({
       ? config.selectedDifficulties.filter((d) => d !== tier)
       : [...config.selectedDifficulties, tier];
     onConfigChange({ ...config, selectedDifficulties: next });
+  };
+
+  const toggleSegmentType = (segmentType: AnalyzedSegmentType) => {
+    const exists = config.selectedSegmentTypes.includes(segmentType);
+    const next = exists
+      ? config.selectedSegmentTypes.filter((s) => s !== segmentType)
+      : [...config.selectedSegmentTypes, segmentType];
+    onConfigChange({ ...config, selectedSegmentTypes: next });
   };
 
   const canStart = matchingItems.length > 0;
@@ -234,7 +283,7 @@ export function SetupScreen({
             <div className="mb-4">
               <h2 className="text-lg font-bold text-white">Difficulté</h2>
               <p className="text-xs text-zinc-400">
-                Basée sur la notoriété francophone des œuvres.
+                Calibrée par extrait (notoriété de l’œuvre + profil de coupe).
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -262,6 +311,108 @@ export function SetupScreen({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="my-5 h-px bg-white/10" />
+
+            {/* Segment type filter */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white">Profil d’extrait</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Filtre les passages analysés (laisse sur « Tous » pour inclure l’ensemble).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onConfigChange({ ...config, selectedSegmentTypes: [] })}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    config.selectedSegmentTypes.length === 0
+                      ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-100'
+                      : 'border-white/10 bg-white/5 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Tous
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {ANALYZED_SEGMENT_TYPES.map((segmentType) => {
+                  const visual = SEGMENT_TYPE_VISUALS[segmentType];
+                  const isSelected = config.selectedSegmentTypes.includes(segmentType);
+                  const count = segmentTypeCounts[segmentType] ?? 0;
+                  const isDisabled = count === 0 && !isSelected;
+
+                  return (
+                    <button
+                      key={segmentType}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() => toggleSegmentType(segmentType)}
+                      className={`flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition ${
+                        isDisabled
+                          ? 'cursor-not-allowed border-white/5 bg-white/[0.015] text-zinc-500 opacity-50'
+                          : isSelected
+                            ? visual.activeClass
+                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{visual.labelFr}</span>
+                        <span className="text-[11px] font-medium opacity-75">{count}</span>
+                      </div>
+                      <span className="text-[11px] leading-snug opacity-75">
+                        {visual.shortDesc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onConfigChange({ ...config, avoidSpoilers: !config.avoidSpoilers })
+                }
+                className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                  config.avoidSpoilers
+                    ? 'border-teal-400/50 bg-teal-500/15 text-teal-100'
+                    : 'border-white/10 bg-white/[0.025] text-zinc-200 hover:bg-white/[0.05]'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      config.avoidSpoilers ? 'text-teal-300' : 'text-zinc-400'
+                    }`}
+                  />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold sm:text-sm">
+                        Éviter les spoilers
+                      </span>
+                      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold">
+                        {spoilerFreeCount} vérifié(s)
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-400">
+                      Garde uniquement les extraits analysés sans mot du titre dans les paroles.
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition ${
+                    config.avoidSpoilers ? 'bg-teal-500' : 'bg-white/15'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${
+                      config.avoidSpoilers ? 'left-[18px]' : 'left-0.5'
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
           </section>
 

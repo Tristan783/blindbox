@@ -2,3 +2,9 @@ node_modules/
 dist/
 .vite/
 *.local
+
+# Local generated data (never commit audio or databases)
+*.mp3
+*.db
+*.db-*
+public/clips/

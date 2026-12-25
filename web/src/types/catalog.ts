@@ -1,4 +1,5 @@
 export type DifficultyTier = 'easy' | 'medium' | 'hard' | 'expert';
+export type AnalyzedSegmentType = 'iconic_easy' | 'no_spoiler_medium' | 'hard_cut';
 
 export interface CatalogCategory {
   slug: string;
@@ -25,6 +26,11 @@ export interface BlindTestItem {
   startMs: number;
   endMs: number | null;
   clipFile: string | null;
+  segmentType?: string | null;
+  clipScore?: number | null;
+  spoilerPenalty?: number | null;
+  energyScore?: number | null;
+  lyricsDensity?: number | null;
 }
 
 export interface Catalog {

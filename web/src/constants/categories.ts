@@ -9,7 +9,7 @@ import {
   Tv,
   type LucideIcon,
 } from 'lucide-react';
-import type { DifficultyTier } from '../types/catalog';
+import type { AnalyzedSegmentType, DifficultyTier } from '../types/catalog';
 
 export interface CategoryVisual {
   icon: LucideIcon;
@@ -123,3 +123,44 @@ export const DIFFICULTY_VISUALS: Record<DifficultyTier, DifficultyVisual> = {
     dotClass: 'bg-rose-400',
   },
 };
+
+export interface SegmentTypeVisual {
+  labelFr: string;
+  shortDesc: string;
+  activeClass: string;
+  badgeClass: string;
+}
+
+export const SEGMENT_TYPE_VISUALS: Record<AnalyzedSegmentType, SegmentTypeVisual> = {
+  iconic_easy: {
+    labelFr: 'Iconique',
+    shortDesc: 'Passage phare (œuvre +0)',
+    activeClass: 'border-sky-400/60 bg-sky-500/20 text-sky-100',
+    badgeClass: 'bg-sky-500/20 text-sky-200 border-sky-400/30',
+  },
+  no_spoiler_medium: {
+    labelFr: 'Sans spoiler',
+    shortDesc: 'Dynamique sans titre (œuvre +1)',
+    activeClass: 'border-teal-400/60 bg-teal-500/20 text-teal-100',
+    badgeClass: 'bg-teal-500/20 text-teal-200 border-teal-400/30',
+  },
+  hard_cut: {
+    labelFr: 'Coupe difficile',
+    shortDesc: 'Extrait moins évident (œuvre +2)',
+    activeClass: 'border-violet-400/60 bg-violet-500/20 text-violet-100',
+    badgeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/30',
+  },
+};
+
+export function getSegmentTypeVisual(
+  segmentType: string | null | undefined,
+): SegmentTypeVisual | null {
+  if (
+    segmentType === 'iconic_easy' ||
+    segmentType === 'no_spoiler_medium' ||
+    segmentType === 'hard_cut'
+  ) {
+    return SEGMENT_TYPE_VISUALS[segmentType];
+  }
+  return null;
+}

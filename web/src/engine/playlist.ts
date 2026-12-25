@@ -1,4 +1,4 @@
-import type { BlindTestItem, DifficultyTier } from '../types/catalog';
+import type { AnalyzedSegmentType, BlindTestItem, DifficultyTier } from '../types/catalog';
 import type { AudioPreference, GameConfig } from '../types/game';
 
 const LOCAL_AUDIO_EXTENSIONS = ['mp3', 'opus', 'ogg', 'm4a', 'wav', 'webm'];
@@ -53,9 +53,53 @@ export function isItemPlayable(
   return hasLocal || hasYoutube;
 }
 
+export function resolveLocalPlaybackRange(
+  item: BlindTestItem,
+  matchedLocalKey: string,
+): { startMs: number; endMs: number | null } {
+  const normalizedKey = getBasenameLower(matchedLocalKey);
+  const matchesClipFile = Boolean(
+    item.clipFile && normalizedKey === getBasenameLower(item.clipFile),
+  );
+  const matchesClipId =
+    item.clipId !== null && normalizedKey.startsWith(`clip_${item.clipId}.`);
+  const isPreCutClip = matchesClipFile || matchesClipId;
+
+  if (isPreCutClip) {
+    return { startMs: 0, endMs: null };
+  }
+  return { startMs: item.startMs, endMs: item.endMs };
+}
+
+export function isSpoilerFree(item: BlindTestItem): boolean {
+  return item.spoilerPenalty === 0;
+}
+
+function matchesSegmentAndSpoiler(
+  item: BlindTestItem,
+  selectedSegmentTypes?: AnalyzedSegmentType[],
+  avoidSpoilers?: boolean,
+): boolean {
+  if (selectedSegmentTypes && selectedSegmentTypes.length > 0) {
+    if (!item.segmentType || !selectedSegmentTypes.includes(item.segmentType as AnalyzedSegmentType)) {
+      return false;
+    }
+  }
+  if (avoidSpoilers && !isSpoilerFree(item)) {
+    return false;
+  }
+  return true;
+}
+
 export function filterItems(
   items: BlindTestItem[],
-  config: Pick<GameConfig, 'selectedCategories' | 'selectedDifficulties' | 'audioPreference'>,
+  config: Pick<
+    GameConfig,
+    'selectedCategories' | 'selectedDifficulties' | 'audioPreference'
+  > & {
+    selectedSegmentTypes?: AnalyzedSegmentType[];
+    avoidSpoilers?: boolean;
+  },
   localClipKeys: Set<string>,
 ): BlindTestItem[] {
   const categorySet = new Set(config.selectedCategories);
@@ -69,6 +113,7 @@ export function filterItems(
     (item) =>
       categorySet.has(item.categorySlug) &&
       difficultySet.has(item.difficulty) &&
+      matchesSegmentAndSpoiler(item, config.selectedSegmentTypes, config.avoidSpoilers) &&
       isItemPlayable(item, config.audioPreference, localClipKeys),
   );
 }
@@ -77,9 +122,12 @@ export function countItemsByCategory(
   items: BlindTestItem[],
   audioPreference: AudioPreference,
   localClipKeys: Set<string>,
+  selectedSegmentTypes?: AnalyzedSegmentType[],
+  avoidSpoilers?: boolean,
 ): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const item of items) {
+    if (!matchesSegmentAndSpoiler(item, selectedSegmentTypes, avoidSpoilers)) continue;
     if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
     counts[item.categorySlug] = (counts[item.categorySlug] ?? 0) + 1;
   }
@@ -91,6 +139,8 @@ export function countItemsByDifficulty(
   selectedCategories: string[],
   audioPreference: AudioPreference,
   localClipKeys: Set<string>,
+  selectedSegmentTypes?: AnalyzedSegmentType[],
+  avoidSpoilers?: boolean,
 ): Record<DifficultyTier, number> {
   const counts: Record<DifficultyTier, number> = {
     easy: 0,
@@ -101,10 +151,63 @@ export function countItemsByDifficulty(
   const categorySet = new Set(selectedCategories);
   for (const item of items) {
     if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
+    if (!matchesSegmentAndSpoiler(item, selectedSegmentTypes, avoidSpoilers)) continue;
     if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
     counts[item.difficulty] = (counts[item.difficulty] ?? 0) + 1;
   }
   return counts;
+}
+
+export function countItemsBySegmentType(
+  items: BlindTestItem[],
+  selectedCategories: string[],
+  selectedDifficulties: DifficultyTier[],
+  audioPreference: AudioPreference,
+  avoidSpoilers: boolean,
+  localClipKeys: Set<string>,
+): Record<AnalyzedSegmentType, number> {
+  const counts: Record<AnalyzedSegmentType, number> = {
+    iconic_easy: 0,
+    no_spoiler_medium: 0,
+    hard_cut: 0,
+  };
+  const categorySet = new Set(selectedCategories);
+  const difficultySet = new Set(selectedDifficulties);
+  for (const item of items) {
+    if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
+    if (difficultySet.size > 0 && !difficultySet.has(item.difficulty)) continue;
+    if (avoidSpoilers && !isSpoilerFree(item)) continue;
+    if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
+    if (
+      item.segmentType === 'iconic_easy' ||
+      item.segmentType === 'no_spoiler_medium' ||
+      item.segmentType === 'hard_cut'
+    ) {
+      counts[item.segmentType] += 1;
+    }
+  }
+  return counts;
+}
+
+export function countSpoilerFreeItems(
+  items: BlindTestItem[],
+  selectedCategories: string[],
+  selectedDifficulties: DifficultyTier[],
+  selectedSegmentTypes: AnalyzedSegmentType[],
+  audioPreference: AudioPreference,
+  localClipKeys: Set<string>,
+): number {
+  const categorySet = new Set(selectedCategories);
+  const difficultySet = new Set(selectedDifficulties);
+  let count = 0;
+  for (const item of items) {
+    if (categorySet.size > 0 && !categorySet.has(item.categorySlug)) continue;
+    if (difficultySet.size > 0 && !difficultySet.has(item.difficulty)) continue;
+    if (!matchesSegmentAndSpoiler(item, selectedSegmentTypes, true)) continue;
+    if (!isItemPlayable(item, audioPreference, localClipKeys)) continue;
+    count += 1;
+  }
+  return count;
 }
 
 export function countDistinctWorks(items: BlindTestItem[]): number {

@@ -5,6 +5,7 @@ import {
   countDistinctWorks,
   filterItems,
   matchLocalClipKey,
+  resolveLocalPlaybackRange,
 } from './playlist';
 
 function makeItem(overrides: Partial<BlindTestItem> = {}): BlindTestItem {
@@ -140,5 +141,145 @@ describe('buildRoundBatch', () => {
       rng: () => 0.99,
     });
     expect(secondBatch[0].workId).not.toBe(prevFirstWork);
+  });
+});
+
+describe('resolveLocalPlaybackRange', () => {
+  it('plays pre-cut clip from 0:00 to end when matched by clipFile', () => {
+    const item = makeItem({
+      id: 'clip_134',
+      clipId: 134,
+      clipFile: 'clip_134.mp3',
+      startMs: 19160,
+      endMs: 37160,
+    });
+    expect(resolveLocalPlaybackRange(item, 'clip_134.mp3')).toEqual({
+      startMs: 0,
+      endMs: null,
+    });
+  });
+
+  it('plays pre-cut clip from 0:00 to end when matched by clip_<clipId> extension', () => {
+    const item = makeItem({
+      id: 'clip_134',
+      clipId: 134,
+      clipFile: null,
+      startMs: 19160,
+      endMs: 37160,
+    });
+    expect(resolveLocalPlaybackRange(item, 'clip_134.opus')).toEqual({
+      startMs: 0,
+      endMs: null,
+    });
+  });
+
+  it('preserves startMs/endMs when matched by raw youtubeId file', () => {
+    const item = makeItem({
+      id: 'clip_134',
+      clipId: 134,
+      clipFile: 'clip_134.mp3',
+      youtubeId: '1MPZRcyTrcU',
+      startMs: 19160,
+      endMs: 37160,
+    });
+    expect(resolveLocalPlaybackRange(item, '1mpzrcytrcu.mp3')).toEqual({
+      startMs: 19160,
+      endMs: 37160,
+    });
+  });
+});
+
+describe('clip difficulty, segmentType and avoidSpoilers filters', () => {
+  const clips = [
+    makeItem({
+      id: 'clip_1',
+      workId: 102,
+      difficulty: 'easy',
+      segmentType: 'iconic_easy',
+      spoilerPenalty: 0,
+    }),
+    makeItem({
+      id: 'clip_2',
+      workId: 102,
+      difficulty: 'medium',
+      segmentType: 'no_spoiler_medium',
+      spoilerPenalty: 0,
+    }),
+    makeItem({
+      id: 'clip_3',
+      workId: 102,
+      difficulty: 'hard',
+      segmentType: 'hard_cut',
+      spoilerPenalty: 0.4,
+    }),
+    makeItem({
+      id: 'clip_4',
+      workId: 103,
+      difficulty: 'easy',
+      segmentType: 'heatmap_peak',
+      spoilerPenalty: null,
+    }),
+    makeItem({
+      id: 'track_5',
+      workId: 104,
+      difficulty: 'easy',
+      segmentType: null,
+    }),
+  ];
+
+  it('filters by per-clip difficulty tier even when clips share the same workId', () => {
+    const hardOnly = filterItems(
+      clips,
+      {
+        selectedCategories: ['animated_film'],
+        selectedDifficulties: ['hard'],
+        audioPreference: 'auto',
+      },
+      new Set(),
+    );
+    expect(hardOnly.map((i) => i.id)).toEqual(['clip_3']);
+  });
+
+  it('filters strictly to spoilerPenalty === 0 when avoidSpoilers is true', () => {
+    const spoilerFree = filterItems(
+      clips,
+      {
+        selectedCategories: ['animated_film'],
+        selectedDifficulties: ['easy', 'medium', 'hard'],
+        selectedSegmentTypes: [],
+        avoidSpoilers: true,
+        audioPreference: 'auto',
+      },
+      new Set(),
+    );
+    expect(spoilerFree.map((i) => i.id)).toEqual(['clip_1', 'clip_2']);
+  });
+
+  it('keeps all items when selectedSegmentTypes is empty and filters when set', () => {
+    const allItems = filterItems(
+      clips,
+      {
+        selectedCategories: ['animated_film'],
+        selectedDifficulties: ['easy', 'medium', 'hard'],
+        selectedSegmentTypes: [],
+        avoidSpoilers: false,
+        audioPreference: 'auto',
+      },
+      new Set(),
+    );
+    expect(allItems).toHaveLength(5);
+
+    const filtered = filterItems(
+      clips,
+      {
+        selectedCategories: ['animated_film'],
+        selectedDifficulties: ['easy', 'medium', 'hard'],
+        selectedSegmentTypes: ['no_spoiler_medium', 'hard_cut'],
+        avoidSpoilers: false,
+        audioPreference: 'auto',
+      },
+      new Set(),
+    );
+    expect(filtered.map((i) => i.id)).toEqual(['clip_2', 'clip_3']);
   });
 });

@@ -5,7 +5,11 @@ import {
   SlidersHorizontal,
   Trophy,
 } from 'lucide-react';
-import { DIFFICULTY_VISUALS, getCategoryVisual } from '../constants/categories';
+import {
+  DIFFICULTY_VISUALS,
+  getCategoryVisual,
+  getSegmentTypeVisual,
+} from '../constants/categories';
 import type { CatalogCategory } from '../types/catalog';
 import type { PlayedRound } from '../types/game';
 
@@ -83,6 +87,7 @@ export function SummaryScreen({
             {history.map((round, idx) => {
               const catVisual = getCategoryVisual(round.item.categorySlug);
               const diffVisual = DIFFICULTY_VISUALS[round.item.difficulty];
+              const segVisual = getSegmentTypeVisual(round.item.segmentType);
               const catLabel =
                 categoryLabelMap.get(round.item.categorySlug) ?? round.item.categorySlug;
               return (
@@ -99,6 +104,11 @@ export function SummaryScreen({
                       <span className={`rounded-full border px-2 py-0.5 ${diffVisual.badgeClass}`}>
                         {diffVisual.labelFr}
                       </span>
+                      {segVisual && (
+                        <span className={`rounded-full border px-2 py-0.5 ${segVisual.badgeClass}`}>
+                          {segVisual.labelFr}
+                        </span>
+                      )}
                       {round.outcome === 'skipped' && (
                         <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-amber-200">
                           Passé

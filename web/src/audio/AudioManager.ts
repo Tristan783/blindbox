@@ -1,4 +1,4 @@
-import { getBasenameLower, matchLocalClipKey } from '../engine/playlist';
+import { matchLocalClipKey, resolveLocalPlaybackRange } from '../engine/playlist';
 import type { BlindTestItem } from '../types/catalog';
 import type { AudioPreference, PlaybackSource } from '../types/game';
 import { LocalAudioPlayer, type PlayerCallbacks } from './LocalAudioPlayer';
@@ -41,11 +41,7 @@ export class AudioManager {
       const entry = this.localClipStore.getEntry(matchedLocalKey);
       if (entry) {
         this.activeSource = 'local';
-        const isPreCutClip = Boolean(
-          item.clipFile && matchedLocalKey === getBasenameLower(item.clipFile),
-        );
-        const startMs = isPreCutClip ? 0 : item.startMs;
-        const endMs = isPreCutClip ? null : item.endMs;
+        const { startMs, endMs } = resolveLocalPlaybackRange(item, matchedLocalKey);
         this.localPlayer.playUrl(entry.url, startMs, endMs, callbacks);
         return 'local';
       }

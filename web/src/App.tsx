@@ -7,7 +7,12 @@ import { SetupScreen } from './components/SetupScreen';
 import { SummaryScreen } from './components/SummaryScreen';
 import { useBlindTestSession } from './engine/useBlindTestSession';
 import type { Catalog } from './types/catalog';
-import { ALL_DIFFICULTIES, DEFAULT_GAME_CONFIG, type GameConfig } from './types/game';
+import {
+  ALL_DIFFICULTIES,
+  ANALYZED_SEGMENT_TYPES,
+  DEFAULT_GAME_CONFIG,
+  type GameConfig,
+} from './types/game';
 
 const STORAGE_KEY = 'blindbox:config:v1';
 
@@ -34,6 +39,13 @@ function loadSavedConfig(catalog: Catalog): GameConfig {
       ? parsed.selectedDifficulties.filter((d) => ALL_DIFFICULTIES.includes(d))
       : [...ALL_DIFFICULTIES];
 
+    const validSegmentTypes = Array.isArray(parsed.selectedSegmentTypes)
+      ? parsed.selectedSegmentTypes.filter((s) => ANALYZED_SEGMENT_TYPES.includes(s))
+      : [];
+
+    const avoidSpoilers =
+      typeof parsed.avoidSpoilers === 'boolean' ? parsed.avoidSpoilers : false;
+
     return {
       ...DEFAULT_GAME_CONFIG,
       ...parsed,
@@ -41,6 +53,8 @@ function loadSavedConfig(catalog: Catalog): GameConfig {
         validCategories.length > 0 ? validCategories : defaultSelectedCategories,
       selectedDifficulties:
         validDifficulties.length > 0 ? validDifficulties : [...ALL_DIFFICULTIES],
+      selectedSegmentTypes: validSegmentTypes,
+      avoidSpoilers,
     };
   } catch {
     return {

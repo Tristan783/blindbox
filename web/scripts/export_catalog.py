@@ -51,6 +51,15 @@ def normalize_image_url(value: Any) -> str | None:
     return None
 
 
+def optional_float(value: Any, digits: int = 4) -> float | None:
+    if value is None:
+        return None
+    try:
+        return round(float(value), digits)
+    except (TypeError, ValueError):
+        return None
+
+
 def resolve_work_image(row: sqlite3.Row, available_cols: set[str], metadata: dict[str, Any]) -> str | None:
     for col in IMAGE_COLUMN_CANDIDATES:
         if col in available_cols:
@@ -108,8 +117,13 @@ def export_catalog(db_path: Path, out_path: Path) -> dict[str, Any]:
                         aliases_by_work[work_id].append(alias)
 
         work_cols = table_columns(conn, "works")
+        works_order = (
+            "COALESCE(notoriety_score, -1) DESC, id ASC"
+            if "notoriety_score" in work_cols
+            else "id ASC"
+        )
         works_by_id: dict[int, dict[str, Any]] = {}
-        for r in conn.execute("SELECT * FROM works ORDER BY id ASC").fetchall():
+        for r in conn.execute(f"SELECT * FROM works ORDER BY {works_order}").fetchall():
             work_id = int(r["id"])
             category_slug = category_slug_by_id.get(int(r["category_id"]))
             if not category_slug:
@@ -137,10 +151,12 @@ def export_catalog(db_path: Path, out_path: Path) -> dict[str, Any]:
             tracks_by_id[track_id] = r
             tracks_by_work[int(r["work_id"])].append(r)
 
+        clip_cols: set[str] = set()
         clips_by_work: dict[int, list[sqlite3.Row]] = defaultdict(list)
         if table_exists(conn, "clips"):
+            clip_cols = table_columns(conn, "clips")
             for r in conn.execute(
-                "SELECT * FROM clips WHERE is_active = 1 ORDER BY id ASC"
+                "SELECT * FROM clips WHERE is_active = 1 ORDER BY track_id ASC, id ASC"
             ).fetchall():
                 clips_by_work[int(r["work_id"])].append(r)
 
@@ -171,6 +187,31 @@ def export_catalog(db_path: Path, out_path: Path) -> dict[str, Any]:
                         continue
                     clip_id = int(clip["id"])
                     clip_diff = clip["difficulty_tier"] or work["difficulty"]
+                    segment_type = (
+                        str(clip["segment_type"]).strip()
+                        if "segment_type" in clip_cols and clip["segment_type"]
+                        else None
+                    )
+                    clip_score = (
+                        optional_float(clip["clip_score"])
+                        if "clip_score" in clip_cols
+                        else None
+                    )
+                    spoiler_penalty = (
+                        optional_float(clip["title_spoiler_penalty"])
+                        if "title_spoiler_penalty" in clip_cols
+                        else None
+                    )
+                    energy_score = (
+                        optional_float(clip["energy_score"])
+                        if "energy_score" in clip_cols
+                        else None
+                    )
+                    lyrics_density = (
+                        optional_float(clip["lyrics_density"])
+                        if "lyrics_density" in clip_cols
+                        else None
+                    )
                     items.append(
                         {
                             "id": f"clip_{clip_id}",
@@ -192,6 +233,11 @@ def export_catalog(db_path: Path, out_path: Path) -> dict[str, Any]:
                             "startMs": int(clip["start_ms"]) if clip["start_ms"] is not None else 0,
                             "endMs": int(clip["end_ms"]) if clip["end_ms"] is not None else None,
                             "clipFile": clip_file,
+                            "segmentType": segment_type,
+                            "clipScore": clip_score,
+                            "spoilerPenalty": spoiler_penalty,
+                            "energyScore": energy_score,
+                            "lyricsDensity": lyrics_density,
                         }
                     )
             else:
@@ -232,6 +278,11 @@ def export_catalog(db_path: Path, out_path: Path) -> dict[str, Any]:
                             "startMs": 0,
                             "endMs": None,
                             "clipFile": None,
+                            "segmentType": None,
+                            "clipScore": None,
+                            "spoilerPenalty": None,
+                            "energyScore": None,
+                            "lyricsDensity": None,
                         }
                     )
 
@@ -252,13 +303,23 @@ def export_catalog(db_path: Path, out_path: Path) -> dict[str, Any]:
         distinct_works = len({item["workId"] for item in items})
         with_images = sum(1 for item in items if item["imageUrl"])
         with_clips = sum(1 for item in items if item["clipFile"])
+        spoiler_free = sum(1 for item in items if item.get("spoilerPenalty") == 0)
+        segment_counts: dict[str, int] = defaultdict(int)
+        for item in items:
+            seg = item.get("segmentType") or "none"
+            segment_counts[str(seg)] += 1
+        segments_summary = ", ".join(
+            f"{k}: {v}" for k, v in sorted(segment_counts.items())
+        )
         print(
             f"Export terminé: {len(items)} extraits ({distinct_works} œuvres) -> {out_path}"
         )
         print(
             f"  Catégories: {len(categories)} | Avec image: {with_images} | "
-            f"Clips locaux déclarés: {with_clips} | Non-embeddables ignorés: {skipped_non_embeddable}"
+            f"Clips locaux déclarés: {with_clips} | Sans spoiler (0.0): {spoiler_free} | "
+            f"Non-embeddables ignorés: {skipped_non_embeddable}"
         )
+        print(f"  Profils (segmentType): {segments_summary}")
         return catalog
     finally:
         conn.close()

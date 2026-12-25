@@ -16,7 +16,11 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import { DIFFICULTY_VISUALS, getCategoryVisual } from '../constants/categories';
+import {
+  DIFFICULTY_VISUALS,
+  getCategoryVisual,
+  getSegmentTypeVisual,
+} from '../constants/categories';
 import type { BlindTestSessionState } from '../engine/useBlindTestSession';
 import type { CatalogCategory } from '../types/catalog';
 import type { GameConfig } from '../types/game';
@@ -43,6 +47,7 @@ export function GameStage({ session, categories, config }: GameStageProps) {
   const categoryVisual = getCategoryVisual(item?.categorySlug ?? '');
   const CategoryIcon = categoryVisual.icon;
   const difficultyVisual = item ? DIFFICULTY_VISUALS[item.difficulty] : DIFFICULTY_VISUALS.medium;
+  const segmentVisual = getSegmentTypeVisual(item?.segmentType);
 
   const progress =
     session.phaseDurationMs > 0
@@ -290,9 +295,25 @@ export function GameStage({ session, categories, config }: GameStageProps) {
               </div>
 
               <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 backdrop-blur-md">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Extrait diffusé
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Extrait diffusé
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {segmentVisual && (
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${segmentVisual.badgeClass}`}
+                      >
+                        {segmentVisual.labelFr}
+                      </span>
+                    )}
+                    {item.spoilerPenalty === 0 && item.segmentType !== 'no_spoiler_medium' && (
+                      <span className="rounded-full border border-teal-400/30 bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                        Sans spoiler
+                      </span>
+                    )}
+                  </div>
+                </div>
                 <p className="mt-0.5 text-base font-semibold text-white">{item.trackTitle}</p>
                 {item.artist && <p className="text-sm text-zinc-300">{item.artist}</p>}
               </div>
